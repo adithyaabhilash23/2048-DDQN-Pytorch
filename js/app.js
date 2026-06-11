@@ -25,7 +25,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     let aiEnabled = false;
     let autoplayEnabled = false;
-    let autoplayInterval = null;
+    let autoplayTimeout = null;
 
     function saveStats() {
         let changed = false;
@@ -54,8 +54,6 @@ document.addEventListener('DOMContentLoaded', () => {
             updateStatsUI();
             renderer.showGameOver();
             stopAutoplay();
-        } else if (engine.hasWon() && !document.querySelector('.win.show')) {
-            renderer.showWin();
         }
 
         if (aiEnabled && !engine.isGameOver()) {
@@ -155,19 +153,24 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     });
 
+    function playNextMove() {
+        if (!autoplayEnabled) return;
+        const best = provideAIAssistance();
+        if (best) {
+            move(best);
+            const speed = parseInt(document.getElementById('ai-speed').value) || 250;
+            autoplayTimeout = setTimeout(playNextMove, speed);
+        } else {
+            stopAutoplay();
+        }
+    }
+
     document.getElementById('btn-autoplay').addEventListener('click', (e) => {
         autoplayEnabled = !autoplayEnabled;
         e.target.textContent = `Autoplay: ${autoplayEnabled ? 'ON' : 'OFF'}`;
         if (autoplayEnabled) {
             if (!aiEnabled) document.getElementById('btn-toggle-ai').click();
-            autoplayInterval = setInterval(() => {
-                const best = provideAIAssistance();
-                if (best) {
-                    move(best);
-                } else {
-                    stopAutoplay();
-                }
-            }, 200);
+            playNextMove();
         } else {
             stopAutoplay();
         }
@@ -176,7 +179,7 @@ document.addEventListener('DOMContentLoaded', () => {
     function stopAutoplay() {
         autoplayEnabled = false;
         document.getElementById('btn-autoplay').textContent = 'Autoplay: OFF';
-        if (autoplayInterval) clearInterval(autoplayInterval);
+        if (autoplayTimeout) clearTimeout(autoplayTimeout);
     }
 
     updateStatsUI();

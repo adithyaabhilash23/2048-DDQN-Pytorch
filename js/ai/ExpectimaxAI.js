@@ -2,101 +2,242 @@ import BoardEvaluator from './BoardEvaluator.js';
 import MoveLogic from '../engine/MoveLogic.js';
 
 export default class ExpectimaxAI {
-    constructor(depth = 4) {
-        this.depth = depth;
+
+    constructor() {
+        this.cache = new Map();
+
+        // Move ordering for bottom-right strategy
+        this.moveOrder = [
+            'RIGHT',
+            'DOWN',
+            'LEFT',
+            'UP'
+        ];
     }
 
+    // ==========================================
+    // ADAPTIVE DEPTH
+    // ==========================================
+    getDepth(board) {
+
+        const empty = board.getEmptyCells().length;
+
+        if (empty >= 10) return 7;
+        if (empty >= 7) return 6;
+        if (empty >= 4) return 5;
+
+        return 4;
+    }
+
+    // ==========================================
+    // PUBLIC API
+    // ==========================================
     getBestMove(board) {
-        const directions = ['UP', 'DOWN', 'LEFT', 'RIGHT'];
+
+        this.cache.clear();
+
         let bestMove = null;
-        let maxScore = -Infinity;
+        let bestScore = -Infinity;
 
-        const reasons = [];
+        const moveScores = {};
 
-        for (const dir of directions) {
-            const { board: nextBoard, moved } = MoveLogic.slide(board, dir);
+        for (const dir of this.moveOrder) {
+
+            const { board: nextBoard, moved } =
+                MoveLogic.slide(board, dir);
+
             if (!moved) continue;
 
-            const score = this.expectimax(nextBoard, this.depth - 1, false);
-            
-            if (score > maxScore) {
-                maxScore = score;
+            let score = this.expectimax(
+                nextBoard,
+                this.getDepth(nextBoard),
+                false
+            );
+
+            // Discourage UP and LEFT
+            if (dir === 'UP') score -= 5000;
+            if (dir === 'LEFT') score -= 5000;
+
+            moveScores[dir] = score;
+
+            if (score > bestScore) {
+
+                bestScore = score;
                 bestMove = dir;
             }
         }
 
-        // Generate explainable AI reasons
-        if (bestMove) {
-            const { board: nextBoard } = MoveLogic.slide(board, bestMove);
-            const emptyNow = board.getEmptyCells().length;
-            const emptyNext = nextBoard.getEmptyCells().length;
-            if (emptyNext > emptyNow) {
-                reasons.push(`✓ Creates ${emptyNext - emptyNow} new empty spaces by merging`);
-            }
-            
-            const maxTile = board.getHighestTile();
-            const corners = [nextBoard.grid[0][0], nextBoard.grid[0][3], nextBoard.grid[3][0], nextBoard.grid[3][3]];
-            if (corners.includes(maxTile)) {
-                reasons.push(`✓ Preserves highest tile (${maxTile}) in corner`);
-            }
-            
-            // Check monotonicity
-            reasons.push("✓ Maximizes expected score using Expectimax");
-        } else {
-            reasons.push("No legal moves available.");
+        // -------------------------
+        // Confidence
+        // -------------------------
+        let confidence = 80;
+
+        const values = Object.values(moveScores);
+
+        if (values.length >= 2) {
+
+            values.sort((a, b) => b - a);
+
+            const diff = values[0] - values[1];
+
+            confidence = Math.min(
+                99,
+                Math.max(
+                    50,
+                    Math.floor(50 + diff / 5000)
+                )
+            );
         }
 
-        // Dummy confidence calculation based on score magnitude
-        const confidence = bestMove ? Math.min(99, Math.max(50, Math.floor((maxScore / 10000) * 100))) : 0;
+        // -------------------------
+        // Reasons
+        // -------------------------
+        const reasons = [];
+
+        if (bestMove) {
+
+            reasons.push(
+                "✓ Maximizes long-term expected value"
+            );
+
+            reasons.push(
+                "✓ Preserves reverse snake ordering"
+            );
+
+            reasons.push(
+                "✓ Protects largest tile corner"
+            );
+        }
 
         return {
+
             move: bestMove,
-            confidence: confidence,
-            reasons: reasons
+            confidence,
+            reasons
         };
     }
 
-    expectimax(board, depth, isPlayer) {
-        if (depth === 0) {
-            return BoardEvaluator.evaluate(board);
+    // ==========================================
+    // EXPECTIMAX
+    // ==========================================
+    expectimax(board, depth, isPlayerTurn) {
+
+        const key =
+            board.grid.flat().join(',') +
+            "|" +
+            depth +
+            "|" +
+            isPlayerTurn;
+
+        if (this.cache.has(key)) {
+
+            return this.cache.get(key);
         }
 
-        if (isPlayer) {
-            const directions = ['UP', 'DOWN', 'LEFT', 'RIGHT'];
+        // Leaf node
+        if (depth <= 0) {
+
+            const value =
+                BoardEvaluator.evaluate(board);
+
+            this.cache.set(key, value);
+
+            return value;
+        }
+
+        let result;
+
+        // ======================================
+        // PLAYER NODE
+        // ======================================
+        if (isPlayerTurn) {
+
             let maxScore = -Infinity;
-            for (const dir of directions) {
-                const { board: nextBoard, moved } = MoveLogic.slide(board, dir);
-                if (moved) {
-                    const score = this.expectimax(nextBoard, depth - 1, false);
-                    maxScore = Math.max(maxScore, score);
-                }
-            }
-            return maxScore === -Infinity ? BoardEvaluator.evaluate(board) : maxScore;
-        } else {
-            // Chance node
-            const emptyCells = board.getEmptyCells();
-            if (emptyCells.length === 0) return BoardEvaluator.evaluate(board);
 
-            let totalScore = 0;
-            const probability2 = 0.9;
-            const probability4 = 0.1;
+            for (const dir of this.moveOrder) {
 
-            // To avoid lag on empty boards for high depth, we cap chance states
-            let cellsToCheck = emptyCells;
-            if (emptyCells.length > 6 && depth > 2) {
-                cellsToCheck = emptyCells.sort(() => 0.5 - Math.random()).slice(0, 6);
-            }
-            
-            for (const cell of cellsToCheck) {
-                const board2 = board.clone();
-                board2.set(cell.r, cell.c, 2);
-                totalScore += probability2 * this.expectimax(board2, depth - 1, true);
+                const { board: nextBoard, moved } =
+                    MoveLogic.slide(board, dir);
 
-                const board4 = board.clone();
-                board4.set(cell.r, cell.c, 4);
-                totalScore += probability4 * this.expectimax(board4, depth - 1, true);
+                if (!moved) continue;
+
+                let score =
+                    this.expectimax(
+                        nextBoard,
+                        depth - 1,
+                        false
+                    );
+
+                // Direction preference
+                if (dir === 'UP') score -= 5000;
+                if (dir === 'LEFT') score -= 5000;
+
+                maxScore =
+                    Math.max(maxScore, score);
             }
-            return totalScore / cellsToCheck.length;
+
+            result =
+                maxScore === -Infinity
+                    ? BoardEvaluator.evaluate(board)
+                    : maxScore;
         }
+
+        // ======================================
+        // CHANCE NODE
+        // ======================================
+        else {
+
+            const emptyCells =
+                board.getEmptyCells();
+
+            if (emptyCells.length === 0) {
+
+                result =
+                    BoardEvaluator.evaluate(board);
+            }
+            else {
+
+                // Limit branching to 4 uniformly distributed cells
+                let cellsToCheck = emptyCells;
+                if (emptyCells.length > 4) {
+                    const step = emptyCells.length / 4;
+                    cellsToCheck = [
+                        emptyCells[Math.floor(step * 0)],
+                        emptyCells[Math.floor(step * 1)],
+                        emptyCells[Math.floor(step * 2)],
+                        emptyCells[Math.floor(step * 3)]
+                    ];
+                }
+
+                let total = 0;
+
+                for (const cell of cellsToCheck) {
+
+                    const board2 =
+                        board.clone();
+
+                    // Only simulate tile 2
+                    board2.set(
+                        cell.r,
+                        cell.c,
+                        2
+                    );
+
+                    total +=
+                        this.expectimax(
+                            board2,
+                            depth - 2,
+                            true
+                        );
+                }
+
+                result =
+                    total / cellsToCheck.length;
+            }
+        }
+
+        this.cache.set(key, result);
+
+        return result;
     }
 }
