@@ -2,11 +2,19 @@ import GameEngine from './engine/GameEngine.js';
 import ExpectimaxAI from './ai/ExpectimaxAI.js';
 import HeuristicAI from './ai/HeuristicAI.js';
 import Renderer from './ui/Renderer.js';
+import TrainingWorker from './training/TrainingWorker.js';
 
 document.addEventListener('DOMContentLoaded', () => {
     let engine = new GameEngine();
-    const ai = new ExpectimaxAI(4); // Default depth = 4
-    
+
+    // Legacy AI instances (kept for comparison)
+    const expectimaxAI = new ExpectimaxAI(4);
+    const heuristicAI = new HeuristicAI();
+
+    // DQN Training System
+    const trainingWorker = new TrainingWorker();
+    const dqnAgent = trainingWorker.getAgent();
+
     const tileContainer = document.getElementById('tile-container');
     const scoreEl = document.getElementById('score');
     const bestScoreEl = document.getElementById('best-score');
@@ -26,6 +34,12 @@ document.addEventListener('DOMContentLoaded', () => {
     let aiEnabled = false;
     let autoplayEnabled = false;
     let autoplayTimeout = null;
+
+    // Current AI mode
+    function getCurrentAIMode() {
+        const selector = document.getElementById('ai-mode');
+        return selector ? selector.value : 'dqn';
+    }
 
     function saveStats() {
         let changed = false;
@@ -62,11 +76,26 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     function provideAIAssistance() {
-        const suggestion = ai.getBestMove(engine.board);
-        
+        const mode = getCurrentAIMode();
+        let suggestion;
+
+        switch (mode) {
+            case 'dqn':
+                suggestion = dqnAgent.getBestMove(engine.board);
+                break;
+            case 'expectimax':
+                suggestion = expectimaxAI.getBestMove(engine.board);
+                break;
+            case 'heuristic':
+                suggestion = heuristicAI.getBestMove(engine.board);
+                break;
+            default:
+                suggestion = dqnAgent.getBestMove(engine.board);
+        }
+
         document.getElementById('ai-direction').textContent = suggestion.move ? suggestion.move : '-';
         document.getElementById('ai-confidence').textContent = `Confidence: ${suggestion.confidence}%`;
-        
+
         const reasonsList = document.getElementById('ai-reason-list');
         reasonsList.innerHTML = '';
         suggestion.reasons.forEach(r => {
@@ -87,7 +116,7 @@ document.addEventListener('DOMContentLoaded', () => {
     // Input Handling
     window.addEventListener('keydown', (e) => {
         if (autoplayEnabled) return;
-        
+
         switch (e.key) {
             case 'ArrowUp': case 'w': case 'W': move('UP'); e.preventDefault(); break;
             case 'ArrowDown': case 's': case 'S': move('DOWN'); e.preventDefault(); break;
@@ -111,10 +140,10 @@ document.addEventListener('DOMContentLoaded', () => {
 
         const touchEndX = e.changedTouches[0].screenX;
         const touchEndY = e.changedTouches[0].screenY;
-        
+
         const dx = touchEndX - touchStartX;
         const dy = touchEndY - touchStartY;
-        
+
         if (Math.abs(dx) > Math.abs(dy)) {
             if (dx > 30) move('RIGHT');
             else if (dx < -30) move('LEFT');
@@ -145,7 +174,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     document.getElementById('btn-toggle-ai').addEventListener('click', (e) => {
         aiEnabled = !aiEnabled;
-        e.target.textContent = `AI Suggestions: ${aiEnabled ? 'ON' : 'OFF'}`;
+        e.target.textContent = `AI: ${aiEnabled ? 'ON' : 'OFF'}`;
         const panel = document.getElementById('ai-panel');
         panel.style.display = aiEnabled ? 'block' : 'none';
         if (aiEnabled) {

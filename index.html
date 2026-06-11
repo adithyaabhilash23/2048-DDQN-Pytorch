@@ -3,16 +3,19 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>2048 AI Edition</title>
+    <title>2048 — DQN AI Edition</title>
+    <meta name="description" content="Play 2048 with an AI that learns from scratch using Deep Reinforcement Learning (Dueling DDQN) powered by TensorFlow.js.">
     <link rel="stylesheet" href="style.css">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+    <!-- TensorFlow.js with WebGL GPU acceleration -->
+    <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js"></script>
 </head>
 <body>
     <div class="container">
         <header>
             <div class="title-container">
                 <h1>2048</h1>
-                <p class="subtitle">AI Assistant Edition</p>
+                <p class="subtitle">DQN AI Edition</p>
             </div>
             <div class="scores-container">
                 <div class="score-box">
@@ -29,10 +32,18 @@
         <div class="controls-panel">
             <button class="btn" id="btn-restart">Restart</button>
             <button class="btn" id="btn-undo">Undo</button>
-            <button class="btn" id="btn-toggle-ai">AI Suggestions: OFF</button>
+            <button class="btn" id="btn-toggle-ai">AI: OFF</button>
             <button class="btn" id="btn-autoplay">Autoplay: OFF</button>
+            <div class="ai-mode-control">
+                <label for="ai-mode">AI Mode:</label>
+                <select id="ai-mode" class="speed-select">
+                    <option value="dqn" selected>Dueling DDQN</option>
+                    <option value="expectimax">Expectimax</option>
+                    <option value="heuristic">Heuristic</option>
+                </select>
+            </div>
             <div class="speed-control">
-                <label for="ai-speed">AI Speed:</label>
+                <label for="ai-speed">Speed:</label>
                 <select id="ai-speed" class="speed-select">
                     <option value="500">0.5x</option>
                     <option value="250" selected>1x</option>
@@ -76,6 +87,9 @@
                 </ul>
             </div>
         </aside>
+
+        <!-- Training Dashboard -->
+        <section class="training-section" id="training-dashboard"></section>
 
         <section class="statistics">
             <h3>Statistics</h3>
