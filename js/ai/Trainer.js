@@ -1,7 +1,13 @@
 // ============================================================
-// Headless Trainer
-// Runs the DQN training loop at maximum speed without rendering.
-// Uses the existing GameEngine as the RL environment.
+// Headless Trainer — Optimized for High Throughput
+//
+// Key optimizations:
+//   - Parallel environments (8 simultaneous games)
+//   - Batch action selection (single GPU call)
+//   - Train every N steps (not every move)
+//   - Throttled dashboard updates (every 1s or 100 episodes)
+//   - Yield to browser only every N episodes
+//   - Per-episode epsilon decay (piecewise linear)
 // ============================================================
 
 import GameEngine from '../engine/GameEngine.js';
@@ -12,6 +18,12 @@ export default class Trainer {
         this.agent = agent || new DuelingDDQNAgent();
         this.running = false;
         this.paused = false;
+
+        // Performance tuning
+        this.numParallelEnvs = 8;       // Parallel game environments
+        this.trainFrequency = 4;         // Train every N global steps
+        this.yieldFrequency = 100;       // Yield to browser every N episodes
+        this.dashboardUpdateInterval = 1000; // ms between dashboard updates
 
         // Training stats
         this.stats = {
@@ -26,46 +38,187 @@ export default class Trainer {
             loss: 0,
             memorySize: 0,
             gamesPerSecond: 0,
-            recentScores: [],     // last 100 scores for averaging
-            recentMaxTiles: [],   // last 100 max tiles
-            tileDistribution: {}  // how often each max tile is reached
+            stepsPerSecond: 0,
+            recentScores: [],
+            recentMaxTiles: [],
+            tileDistribution: {},
+            actionDistribution: { UP: 0, DOWN: 0, LEFT: 0, RIGHT: 0 },
+            gameLengths: { current: 0, max: 0, min: Infinity, total: 0, count: 0 },
+            rewards: { sum: 0, count: 0, max: -Infinity, min: Infinity, sumSq: 0 },
+            tensorCount: 0,
+            startTime: performance.now(),
+            elapsedTime: 0
         };
 
         // Callbacks
         this.onEpisodeEnd = null;
         this.onTrainingEnd = null;
-        this.onStatsUpdate = null;
 
         // Timing
         this._lastTimestamp = 0;
         this._episodesSinceLastMeasure = 0;
+        this._lastDashboardUpdate = 0;
+        this._pendingDashboardUpdate = false;
     }
 
     // ========================================================
-    // START TRAINING
+    // START TRAINING — Parallel Environment Loop
     // ========================================================
     async start(targetEpisodes = 10000) {
         this.running = true;
         this.paused = false;
         this._lastTimestamp = performance.now();
+        this._lastDashboardUpdate = performance.now();
         this._episodesSinceLastMeasure = 0;
+        this._stepsSinceLastMeasure = 0;
 
-        for (let ep = 0; ep < targetEpisodes && this.running; ep++) {
+        // Initialize parallel environments
+        const envs = [];
+        const envStates = [];
+        const envStepCounts = [];
+        for (let i = 0; i < this.numParallelEnvs; i++) {
+            const engine = new GameEngine();
+            envs.push(engine);
+            envStates.push(this.agent.getState(engine.board));
+            envStepCounts.push(0);
+        }
+
+        let completedEpisodes = 0;
+        let globalStep = 0;
+        let accLoss = 0;
+        let lossCount = 0;
+
+        while (this.running && completedEpisodes < targetEpisodes) {
             // Pause support
             while (this.paused && this.running) {
                 await new Promise(r => setTimeout(r, 100));
             }
             if (!this.running) break;
 
-            await this._runEpisode();
+            // Get available moves for all envs
+            const availableMovesBatch = envs.map(e => this.agent.getAvailableMoves(e.board));
 
-            // Yield to browser every episode to keep UI responsive
-            if (ep % 1 === 0) {
+            // Batch action selection (single GPU call)
+            const actions = await this.agent.selectActionsBatch(envStates, availableMovesBatch);
+
+            // Execute moves in all environments
+            for (let i = 0; i < this.numParallelEnvs; i++) {
+                if (availableMovesBatch[i].length === 0 || actions[i] === -1) {
+                    // Game already over, record and reset
+                    this._recordEpisode(envs[i], envStepCounts[i]);
+                    completedEpisodes++;
+                    envs[i] = new GameEngine();
+                    envStates[i] = this.agent.getState(envs[i].board);
+                    envStepCounts[i] = 0;
+                    continue;
+                }
+
+                const direction = this.agent.actions[actions[i]];
+                const prevScore = envs[i].getScore();
+                const prevMaxTile = envs[i].board.getHighestTile();
+                const prevEmpty = envs[i].board.getEmptyCells().length;
+
+                envs[i].move(direction);
+
+                const nextState = this.agent.getState(envs[i].board);
+                const done = envs[i].isGameOver();
+
+                // Reward shaping (no hardcoded strategies)
+                let reward = 0;
+                const scoreGain = envs[i].getScore() - prevScore;
+                if (scoreGain > 0) {
+                    reward += Math.log2(scoreGain + 1);
+                }
+                const newMaxTile = envs[i].board.getHighestTile();
+                if (newMaxTile > prevMaxTile) {
+                    reward += Math.log2(newMaxTile) * 2;
+                }
+                const newEmpty = envs[i].board.getEmptyCells().length;
+                reward += (newEmpty - prevEmpty) * 0.1;
+                if (done) {
+                    reward -= 10;
+                }
+
+                // Reward tracking
+                this.stats.rewards.sum += reward;
+                this.stats.rewards.sumSq += reward * reward;
+                this.stats.rewards.count++;
+                if (reward > this.stats.rewards.max) this.stats.rewards.max = reward;
+                if (reward < this.stats.rewards.min) this.stats.rewards.min = reward;
+
+                // Action tracking
+                this.stats.actionDistribution[direction]++;
+
+                // Store experience
+                this.agent.remember(envStates[i], actions[i], reward, nextState, done);
+                envStates[i] = nextState;
+                envStepCounts[i]++;
+                globalStep++;
+                this.stats.totalSteps++;
+                this._stepsSinceLastMeasure++;
+
+                // If game ended, record stats and reset env
+                if (done) {
+                    this._recordEpisode(envs[i], envStepCounts[i]);
+                    completedEpisodes++;
+
+                    // Decay epsilon per completed episode
+                    this.agent.decayEpsilon();
+
+                    envs[i] = new GameEngine();
+                    envStates[i] = this.agent.getState(envs[i].board);
+                    envStepCounts[i] = 0;
+                }
+            }
+
+            // Train every N global steps (GPU batch)
+            if (globalStep % this.trainFrequency === 0) {
+                const loss = await this.agent.trainStep();
+                if (loss > 0) {
+                    accLoss += loss;
+                    lossCount++;
+                    this.stats.loss = accLoss / lossCount;
+                }
+            }
+
+            // Throttled dashboard update
+            const now = performance.now();
+            if (now - this._lastDashboardUpdate >= this.dashboardUpdateInterval) {
+                this._updateTimingStats();
+                this.stats.epsilon = this.agent.epsilon;
+                this.stats.memorySize = this.agent.memory.length;
+                this.stats.tensorCount = tf.memory().numTensors;
+                this.stats.elapsedTime = Math.floor((now - this.stats.startTime) / 1000);
+
+                if (this.onEpisodeEnd) {
+                    this.onEpisodeEnd({ ...this.stats });
+                }
+
+                this._lastDashboardUpdate = now;
+
+                // Reset rolling loss
+                accLoss = 0;
+                lossCount = 0;
+            }
+
+            // Yield to browser periodically
+            if (completedEpisodes % this.yieldFrequency === 0) {
                 await tf.nextFrame();
+            }
+
+            // Persist and auto-save periodically
+            if (this.stats.episode > 0 && this.stats.episode % 500 === 0 && !this._pendingDashboardUpdate) {
+                this._pendingDashboardUpdate = true;
+                this._persistStats();
+                if (this.stats.episode % 2000 === 0) {
+                    try { await this.agent.saveModel(); } catch (e) { /* silent */ }
+                }
+                this._pendingDashboardUpdate = false;
             }
         }
 
         this.running = false;
+        this._persistStats();
 
         if (this.onTrainingEnd) {
             this.onTrainingEnd(this.stats);
@@ -88,94 +241,34 @@ export default class Trainer {
     }
 
     // ========================================================
-    // RUN A SINGLE EPISODE
+    // RECORD EPISODE STATS (lightweight, no DOM)
     // ========================================================
-    async _runEpisode() {
-        const engine = new GameEngine();
-        let state = this.agent.getState(engine.board);
-        let done = false;
-        let episodeSteps = 0;
-        let episodeLoss = 0;
-        let trainSteps = 0;
-
-        while (!done) {
-            const available = this.agent.getAvailableMoves(engine.board);
-
-            if (available.length === 0) {
-                done = true;
-                break;
-            }
-
-            // Select action
-            const action = this.agent.selectAction(state, available);
-            const direction = this.agent.actions[action];
-
-            // Execute move
-            const prevScore = engine.getScore();
-            const prevMaxTile = engine.board.getHighestTile();
-            const prevEmpty = engine.board.getEmptyCells().length;
-
-            engine.move(direction);
-
-            const nextState = this.agent.getState(engine.board);
-            done = engine.isGameOver();
-
-            // Reward shaping (no hardcoded strategies)
-            let reward = 0;
-
-            // Reward from score gain (merges)
-            const scoreGain = engine.getScore() - prevScore;
-            if (scoreGain > 0) {
-                reward += Math.log2(scoreGain + 1);
-            }
-
-            // Reward for reaching a new highest tile
-            const newMaxTile = engine.board.getHighestTile();
-            if (newMaxTile > prevMaxTile) {
-                reward += Math.log2(newMaxTile) * 2;
-            }
-
-            // Small reward for maintaining empty cells
-            const newEmpty = engine.board.getEmptyCells().length;
-            reward += (newEmpty - prevEmpty) * 0.1;
-
-            // Heavy penalty for dying
-            if (done) {
-                reward -= 10;
-            }
-
-            // Store experience
-            this.agent.remember(state, action, reward, nextState, done);
-
-            // Train
-            const loss = await this.agent.trainStep();
-            if (loss > 0) {
-                episodeLoss += loss;
-                trainSteps++;
-            }
-
-            state = nextState;
-            episodeSteps++;
-            this.stats.totalSteps++;
-        }
-
-        // Update statistics
+    _recordEpisode(engine, stepsTaken) {
         this.stats.episode++;
-        this.stats.currentScore = engine.getScore();
-        this.stats.currentMaxTile = engine.board.getHighestTile();
-        this.stats.epsilon = this.agent.epsilon;
-        this.stats.loss = trainSteps > 0 ? episodeLoss / trainSteps : 0;
-        this.stats.memorySize = this.agent.memory.length;
+        const score = engine.getScore();
+        const maxTile = engine.board.getHighestTile();
 
-        if (engine.getScore() > this.stats.bestScore) {
-            this.stats.bestScore = engine.getScore();
-        }
-        if (engine.board.getHighestTile() > this.stats.highestTileEver) {
-            this.stats.highestTileEver = engine.board.getHighestTile();
+        this.stats.currentScore = score;
+        this.stats.currentMaxTile = maxTile;
+        
+        // Game Lengths
+        if (stepsTaken !== undefined) {
+            this.stats.gameLengths.current = stepsTaken;
+            this.stats.gameLengths.count++;
+            this.stats.gameLengths.total += stepsTaken;
+            if (stepsTaken > this.stats.gameLengths.max) this.stats.gameLengths.max = stepsTaken;
+            if (stepsTaken < this.stats.gameLengths.min) this.stats.gameLengths.min = stepsTaken;
         }
 
-        // Track recent scores for averaging
-        this.stats.recentScores.push(engine.getScore());
+        if (score > this.stats.bestScore) {
+            this.stats.bestScore = score;
+        }
+        if (maxTile > this.stats.highestTileEver) {
+            this.stats.highestTileEver = maxTile;
+        }
+
+        // Rolling average (last 100)
+        this.stats.recentScores.push(score);
         if (this.stats.recentScores.length > 100) {
             this.stats.recentScores.shift();
         }
@@ -183,37 +276,25 @@ export default class Trainer {
             this.stats.recentScores.reduce((a, b) => a + b, 0) / this.stats.recentScores.length
         );
 
-        // Track max tile distribution
-        const maxTileKey = engine.board.getHighestTile().toString();
-        this.stats.tileDistribution[maxTileKey] = (this.stats.tileDistribution[maxTileKey] || 0) + 1;
+        // Tile distribution
+        const key = maxTile.toString();
+        this.stats.tileDistribution[key] = (this.stats.tileDistribution[key] || 0) + 1;
 
-        // Games per second
         this._episodesSinceLastMeasure++;
+    }
+
+    // ========================================================
+    // TIMING
+    // ========================================================
+    _updateTimingStats() {
         const now = performance.now();
         const elapsed = (now - this._lastTimestamp) / 1000;
-        if (elapsed >= 1) {
+        if (elapsed >= 0.5) {
             this.stats.gamesPerSecond = Math.round(this._episodesSinceLastMeasure / elapsed);
+            this.stats.stepsPerSecond = Math.round(this._stepsSinceLastMeasure / Math.max(elapsed, 0.001));
             this._lastTimestamp = now;
             this._episodesSinceLastMeasure = 0;
-        }
-
-        // Persist to localStorage periodically
-        if (this.stats.episode % 100 === 0) {
-            this._persistStats();
-        }
-
-        // Callbacks
-        if (this.onEpisodeEnd) {
-            this.onEpisodeEnd({ ...this.stats });
-        }
-
-        // Auto-save model every 1000 episodes
-        if (this.stats.episode % 1000 === 0) {
-            try {
-                await this.agent.saveModel();
-            } catch (e) {
-                console.warn('Auto-save failed:', e.message);
-            }
+            this._stepsSinceLastMeasure = 0;
         }
     }
 

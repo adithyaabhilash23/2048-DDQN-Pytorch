@@ -1,0 +1,9 @@
+{
+    "average_score": 3040.44,
+    "best_score": 11936,
+    "highest_tile_ever": 1024,
+    "success_512": 9.120000000000001,
+    "success_1024": 0.032,
+    "success_2048": 0.0,
+    "total_training_time": 5895
+}

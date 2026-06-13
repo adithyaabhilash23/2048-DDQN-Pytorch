@@ -19,89 +19,98 @@ export default class TrainingDashboard {
 
     _buildUI() {
         this.container.innerHTML = `
-            <div class="dashboard-header">
-                <h3>🧠 DQN Training Dashboard</h3>
-                <div class="dashboard-controls">
-                    <button class="btn btn-sm" id="btn-start-training">▶ Start Training</button>
-                    <button class="btn btn-sm" id="btn-pause-training" disabled>⏸ Pause</button>
-                    <button class="btn btn-sm" id="btn-stop-training" disabled>⏹ Stop</button>
-                    <button class="btn btn-sm" id="btn-save-model">💾 Save</button>
-                    <button class="btn btn-sm" id="btn-load-model">📂 Load</button>
-                    <button class="btn btn-sm" id="btn-export-model">📤 Export</button>
-                    <button class="btn btn-sm" id="btn-evaluate">📊 Evaluate</button>
-                </div>
-                <div class="training-config">
-                    <label>Episodes: <input type="number" id="training-episodes" value="10000" min="100" step="1000"></label>
+            <div class="ml-dashboard-header">
+                <h3>🧠 Dueling DDQN Research Dashboard</h3>
+                <div class="ml-controls">
+                    <button id="btn-start-training">▶ Start Polling</button>
+                    <button id="btn-pause-training" disabled>⏸ Pause</button>
+                    <button id="btn-stop-training" disabled>⏹ Stop</button>
                 </div>
             </div>
 
-            <div class="dashboard-grid">
-                <div class="metric-card">
-                    <span class="metric-label">Episode</span>
-                    <span class="metric-value" id="metric-episode">0</span>
-                </div>
-                <div class="metric-card">
-                    <span class="metric-label">Score</span>
-                    <span class="metric-value" id="metric-score">0</span>
-                </div>
-                <div class="metric-card">
-                    <span class="metric-label">Avg Score (100)</span>
-                    <span class="metric-value" id="metric-avg-score">0</span>
-                </div>
-                <div class="metric-card">
-                    <span class="metric-label">Best Score</span>
-                    <span class="metric-value" id="metric-best-score">0</span>
-                </div>
-                <div class="metric-card highlight">
-                    <span class="metric-label">Highest Tile</span>
-                    <span class="metric-value" id="metric-highest-tile">0</span>
-                </div>
-                <div class="metric-card">
-                    <span class="metric-label">Epsilon</span>
-                    <span class="metric-value" id="metric-epsilon">1.0000</span>
-                </div>
-                <div class="metric-card">
-                    <span class="metric-label">Loss</span>
-                    <span class="metric-value" id="metric-loss">0</span>
-                </div>
-                <div class="metric-card">
-                    <span class="metric-label">Memory</span>
-                    <span class="metric-value" id="metric-memory">0</span>
-                </div>
-                <div class="metric-card">
-                    <span class="metric-label">Speed</span>
-                    <span class="metric-value" id="metric-speed">0 g/s</span>
-                </div>
-                <div class="metric-card">
-                    <span class="metric-label">Backend</span>
-                    <span class="metric-value" id="metric-backend">-</span>
-                </div>
-            </div>
+            <div class="ml-dashboard-body">
+                <div class="ml-row ml-row-1">
+                    <div class="ml-chart-box" style="flex:1;">
+                        <h4 style="margin-bottom: 10px; color: #8b949e;">TRAINING</h4>
+                        <div class="ml-eval-grid" style="grid-template-columns: repeat(2, 1fr);">
+                            <div class="ml-metric-card"><span class="ml-metric-label">Episode</span><span class="ml-metric-value" id="metric-episode">0</span></div>
+                            <div class="ml-metric-card"><span class="ml-metric-label">Loss</span><span class="ml-metric-value" id="metric-loss">0.0000</span></div>
+                            <div class="ml-metric-card"><span class="ml-metric-label">Epsilon</span><span class="ml-metric-value" id="metric-epsilon">1.000</span></div>
+                            <div class="ml-metric-card"><span class="ml-metric-label">Learning Rate</span><span class="ml-metric-value" id="hp-lr">0.0001</span></div>
+                        </div>
+                    </div>
 
-            <div class="chart-area">
-                <div class="chart-box">
-                    <h4>Score History</h4>
-                    <canvas id="chart-scores" width="400" height="150"></canvas>
+                    <div class="ml-chart-box" style="flex:1.5;">
+                        <h4 style="margin-bottom: 10px; color: #8b949e;">PERFORMANCE</h4>
+                        <div class="ml-eval-grid" style="grid-template-columns: repeat(3, 1fr);">
+                            <div class="ml-metric-card"><span class="ml-metric-label">Average Score</span><span class="ml-metric-value" id="metric-avg-score">0</span></div>
+                            <div class="ml-metric-card"><span class="ml-metric-label">Best Score</span><span class="ml-metric-value" id="metric-best-score">0</span></div>
+                            <div class="ml-metric-card"><span class="ml-metric-label">Current Score</span><span class="ml-metric-value" id="metric-score">0</span></div>
+                            <div class="ml-metric-card"><span class="ml-metric-label">Games/sec</span><span class="ml-metric-value" id="metric-gps">0</span></div>
+                            <div class="ml-metric-card"><span class="ml-metric-label">Steps/sec</span><span class="ml-metric-value" id="metric-sps">0</span></div>
+                        </div>
+                    </div>
                 </div>
-                <div class="chart-box">
-                    <h4>Loss History</h4>
-                    <canvas id="chart-loss" width="400" height="150"></canvas>
+
+                <div class="ml-row ml-row-2">
+                    <div class="ml-chart-box">
+                        <h4 style="margin-bottom: 10px; color: #8b949e;">MEMORY</h4>
+                        <div class="ml-eval-grid" style="grid-template-columns: repeat(2, 1fr);">
+                            <div class="ml-metric-card"><span class="ml-metric-label">Replay Size</span><span class="ml-metric-value" id="metric-memory">0</span></div>
+                            <div class="ml-metric-card"><span class="ml-metric-label">Replay Capacity</span><span class="ml-metric-value" id="hp-memcap">0</span></div>
+                        </div>
+                    </div>
+
+                    <div class="ml-chart-box">
+                        <h4 style="margin-bottom: 10px; color: #8b949e;">HARDWARE</h4>
+                        <div class="ml-eval-grid" style="grid-template-columns: repeat(2, 1fr);">
+                            <div class="ml-metric-card"><span class="ml-metric-label">GPU Name</span><span class="ml-metric-value" id="hp-gpu" style="font-size:0.8rem">-</span></div>
+                            <div class="ml-metric-card"><span class="ml-metric-label">CUDA Status</span><span class="ml-metric-value" id="hp-cuda">-</span></div>
+                        </div>
+                    </div>
+                    
+                    <div class="ml-chart-box">
+                        <h4 style="margin-bottom: 10px; color: #8b949e;">TILES</h4>
+                        <div class="ml-eval-grid" style="grid-template-columns: repeat(3, 1fr);">
+                            <div class="ml-metric-card"><span class="ml-metric-label">Current Max Tile</span><span class="ml-metric-value" id="metric-highest-tile">0</span></div>
+                            <div class="ml-metric-card"><span class="ml-metric-label">Highest Tile Ever</span><span class="ml-metric-value" id="metric-highest-ever">0</span></div>
+                            <div class="ml-metric-card"><span class="ml-metric-label">Average Max Tile</span><span class="ml-metric-value" id="metric-avg-tile">0</span></div>
+                        </div>
+                    </div>
                 </div>
-            </div>
 
-            <div class="tile-distribution" id="tile-distribution">
-                <h4>Max Tile Distribution</h4>
-                <div class="dist-bars" id="dist-bars"></div>
-            </div>
+                <div class="ml-row ml-row-3">
+                    <div class="ml-chart-box" style="flex:1.5;">
+                        <h4 style="margin-bottom: 10px; color: #8b949e;">SUCCESS RATES</h4>
+                        <div class="ml-eval-grid" style="grid-template-columns: repeat(3, 1fr);">
+                            <div class="ml-metric-card"><span class="ml-metric-label">512 Success %</span><span class="ml-metric-value" id="success-512">0%</span></div>
+                            <div class="ml-metric-card"><span class="ml-metric-label">1024 Success %</span><span class="ml-metric-value" id="success-1024">0%</span></div>
+                            <div class="ml-metric-card"><span class="ml-metric-label">2048 Success %</span><span class="ml-metric-value" id="success-2048">0%</span></div>
+                        </div>
+                    </div>
 
-            <div class="eval-results" id="eval-results" style="display:none">
-                <h4>📊 Evaluation Results</h4>
-                <div id="eval-content"></div>
-            </div>
+                    <div class="ml-chart-box" style="flex:1;">
+                        <h4 style="margin-bottom: 10px; color: #8b949e;">PROGRESS</h4>
+                        <div class="ml-eval-grid" style="grid-template-columns: repeat(2, 1fr);">
+                            <div class="ml-metric-card"><span class="ml-metric-label">Elapsed Time</span><span class="ml-metric-value" id="metric-time">00:00</span></div>
+                            <div class="ml-metric-card"><span class="ml-metric-label">Episodes Remaining</span><span class="ml-metric-value" id="metric-remaining">0</span></div>
+                        </div>
+                    </div>
+                </div>
 
-            <div class="training-log">
-                <h4>Training Log</h4>
-                <div class="log-area" id="training-log"></div>
+                <!-- Graphs -->
+                <div class="ml-row ml-row-4">
+                    <div class="ml-chart-box"><h4>Score History</h4><div class="ml-chart-container"><canvas id="c-score"></canvas></div></div>
+                    <div class="ml-chart-box"><h4>Loss History</h4><div class="ml-chart-container"><canvas id="c-loss"></canvas></div></div>
+                    <div class="ml-chart-box"><h4>Avg Score History</h4><div class="ml-chart-container"><canvas id="c-avg-score"></canvas></div></div>
+                    <div class="ml-chart-box"><h4>Highest Tile History</h4><div class="ml-chart-container"><canvas id="c-high-tile"></canvas></div></div>
+                </div>
+
+                <div class="ml-row ml-row-5">
+                    <div class="ml-chart-box"><h4>Epsilon Decay</h4><div class="ml-chart-container"><canvas id="c-eps"></canvas></div></div>
+                    <div class="ml-chart-box"><h4>Games/sec History</h4><div class="ml-chart-container"><canvas id="c-gps"></canvas></div></div>
+                    <div class="ml-chart-box"><h4>Steps/sec History</h4><div class="ml-chart-container"><canvas id="c-sps"></canvas></div></div>
+                </div>
             </div>
         `;
     }
@@ -110,37 +119,84 @@ export default class TrainingDashboard {
     // UPDATE METRICS
     // ========================================================
     updateStats(stats) {
-        this._setText('metric-episode', stats.episode);
-        this._setText('metric-score', stats.currentScore);
-        this._setText('metric-avg-score', stats.avgScore);
-        this._setText('metric-best-score', stats.bestScore);
-        this._setText('metric-highest-tile', stats.highestTileEver);
-        this._setText('metric-epsilon', stats.epsilon.toFixed(4));
+        // TRAINING
+        this._setText('metric-episode', stats.episode.toLocaleString());
         this._setText('metric-loss', stats.loss.toFixed(6));
+        this._setText('metric-epsilon', stats.epsilon.toFixed(4));
+        this._setText('hp-lr', stats.learningRate);
+
+        // PERFORMANCE
+        this._setText('metric-avg-score', stats.avgScore.toLocaleString());
+        this._setText('metric-best-score', stats.bestScore.toLocaleString());
+        this._setText('metric-score', stats.currentScore.toLocaleString());
+        this._setText('metric-gps', stats.gamesPerSecond.toFixed(1));
+        this._setText('metric-sps', stats.stepsPerSecond.toFixed(1));
+
+        // MEMORY
         this._setText('metric-memory', stats.memorySize.toLocaleString());
-        this._setText('metric-speed', `${stats.gamesPerSecond} g/s`);
+        this._setText('hp-memcap', stats.replayCapacity.toLocaleString());
 
-        // Update charts every 10 episodes
-        if (stats.episode % 10 === 0) {
-            this._chartData.scores.push(stats.avgScore);
-            this._chartData.losses.push(stats.loss);
-            this._chartData.labels.push(stats.episode);
+        // HARDWARE
+        this._setText('hp-gpu', stats.gpuName);
+        this._setText('hp-cuda', stats.cuda ? "Active" : "Inactive");
 
-            // Keep last 500 points
-            if (this._chartData.scores.length > 500) {
-                this._chartData.scores.shift();
-                this._chartData.losses.shift();
-                this._chartData.labels.shift();
-            }
+        // TILES
+        this._setText('metric-highest-tile', stats.currentMaxTile);
+        this._setText('metric-highest-ever', stats.highestTileEver);
+        this._setText('metric-avg-tile', stats.avgMaxTile.toFixed(1));
 
-            this._drawChart('chart-scores', this._chartData.scores, '#4ecdc4');
-            this._drawChart('chart-loss', this._chartData.losses, '#ff6b6b');
+        // SUCCESS RATES
+        this._setText('success-512', stats.success512.toFixed(2) + '%');
+        this._setText('success-1024', stats.success1024.toFixed(2) + '%');
+        this._setText('success-2048', stats.success2048.toFixed(2) + '%');
+
+        // PROGRESS
+        const mins = Math.floor(stats.elapsedTime / 60);
+        const secs = stats.elapsedTime % 60;
+        this._setText('metric-time', `${mins.toString().padStart(2,'0')}:${secs.toString().padStart(2,'0')}`);
+        this._setText('metric-remaining', stats.episodesRemaining.toLocaleString());
+
+        // Ensure we have initialized all chart arrays if they are missing
+        if (!this._chartData.avgScores) {
+            this._chartData = {
+                scores: [], losses: [], avgScores: [], highestTiles: [],
+                epsilons: [], gps: [], sps: [], avgRewards: [], labels: []
+            };
         }
 
-        // Update tile distribution every 50 episodes
-        if (stats.episode % 50 === 0 && stats.tileDistribution) {
-            this._drawDistribution(stats.tileDistribution, stats.episode);
+        // Push history arrays
+        this._chartData.scores.push(stats.currentScore);
+        this._chartData.losses.push(stats.loss);
+        this._chartData.avgScores.push(stats.avgScore);
+        this._chartData.highestTiles.push(stats.currentMaxTile);
+        this._chartData.epsilons.push(stats.epsilon);
+        this._chartData.gps.push(stats.gamesPerSecond);
+        this._chartData.sps.push(stats.stepsPerSecond);
+        this._chartData.gps.push(stats.gamesPerSecond);
+        this._chartData.sps.push(stats.stepsPerSecond);
+        this._chartData.labels.push(stats.episode);
+
+        // Keep 500 history items max
+        if (this._chartData.scores.length > 500) {
+            Object.keys(this._chartData).forEach(k => {
+                if (this._chartData[k]) this._chartData[k].shift();
+            });
         }
+
+        // Draw charts
+        this._drawChart('c-score', this._chartData.scores, '#58a6ff');
+        this._drawChart('c-loss', this._chartData.losses, '#f85149');
+        this._drawChart('c-avg-score', this._chartData.avgScores, '#3fb950');
+        this._drawChart('c-high-tile', this._chartData.highestTiles, '#d2a8ff');
+        this._drawChart('c-eps', this._chartData.epsilons, '#8b949e');
+        this._drawChart('c-gps', this._chartData.gps, '#e3b341');
+        this._drawChart('c-sps', this._chartData.sps, '#f0883e');
+
+        // Draw Distributions
+        if (stats.tileDistribution) this._drawTileDistribution(stats.tileDistribution, stats.episode);
+        if (stats.actionDistribution) this._drawActionDistribution(stats.actionDistribution);
+        if (stats.rewards) this._updateRewardAnalysis(stats.rewards);
+        if (stats.gameLengths) this._updateLengthAnalysis(stats.gameLengths);
     }
 
     // ========================================================
@@ -196,52 +252,92 @@ export default class TrainingDashboard {
     // ========================================================
     // TILE DISTRIBUTION BAR CHART
     // ========================================================
-    _drawDistribution(dist, totalEpisodes) {
-        const container = document.getElementById('dist-bars');
+    _drawTileDistribution(dist, totalEpisodes) {
+        const container = document.getElementById('dist-tiles');
         if (!container) return;
 
-        const tiles = Object.keys(dist).map(Number).sort((a, b) => a - b);
-        const maxCount = Math.max(...Object.values(dist));
+        const tiles = [16, 32, 64, 128, 256, 512, 1024, 2048];
+        const maxCount = Math.max(...Object.values(dist), 1);
 
         container.innerHTML = tiles.map(tile => {
-            const count = dist[tile];
-            const pct = ((count / totalEpisodes) * 100).toFixed(1);
-            const barWidth = Math.max(2, (count / maxCount) * 100);
+            const count = dist[tile] || 0;
+            const pct = totalEpisodes > 0 ? ((count / totalEpisodes) * 100).toFixed(1) : 0;
+            const barWidth = Math.max(0, (count / maxCount) * 100);
             return `
-                <div class="dist-row">
-                    <span class="dist-label">${tile}</span>
-                    <div class="dist-bar-bg">
-                        <div class="dist-bar" style="width:${barWidth}%"></div>
+                <div class="ml-dist-row">
+                    <span class="ml-dist-label">${tile}</span>
+                    <div class="ml-dist-bar-container">
+                        <div class="ml-dist-bar" style="width:${barWidth}%"></div>
                     </div>
-                    <span class="dist-pct">${pct}%</span>
+                    <span class="ml-dist-pct">${pct}%</span>
                 </div>
             `;
         }).join('');
+    }
+
+    _drawActionDistribution(actions) {
+        const container = document.getElementById('dist-actions');
+        if (!container) return;
+        const total = Object.values(actions).reduce((a, b) => a + b, 0) || 1;
+        const maxCount = Math.max(...Object.values(actions), 1);
+
+        container.innerHTML = Object.entries(actions).map(([action, count]) => {
+            const pct = ((count / total) * 100).toFixed(1);
+            const barWidth = (count / maxCount) * 100;
+            return `
+                <div class="ml-dist-row">
+                    <span class="ml-dist-label" style="width:50px">${action}</span>
+                    <div class="ml-dist-bar-container">
+                        <div class="ml-dist-bar" style="width:${barWidth}%; background:linear-gradient(90deg, #d2a8ff, #a371f7)"></div>
+                    </div>
+                    <span class="ml-dist-pct">${pct}%</span>
+                </div>
+            `;
+        }).join('');
+    }
+
+    _updateRewardAnalysis(r) {
+        const c = document.getElementById('dist-rewards');
+        if (!c) return;
+        const avg = r.count > 0 ? (r.sum / r.count).toFixed(2) : 0;
+        const variance = r.count > 0 ? ((r.sumSq / r.count) - (avg * avg)).toFixed(2) : 0;
+        c.innerHTML = `
+            <div class="ml-eval-item"><span>Average Reward</span><span>${avg}</span></div>
+            <div class="ml-eval-item"><span>Max Reward</span><span>${r.max === -Infinity ? 0 : r.max.toFixed(2)}</span></div>
+            <div class="ml-eval-item"><span>Min Reward</span><span>${r.min === Infinity ? 0 : r.min.toFixed(2)}</span></div>
+            <div class="ml-eval-item"><span>Variance</span><span>${variance}</span></div>
+        `;
+    }
+
+    _updateLengthAnalysis(l) {
+        const c = document.getElementById('dist-lengths');
+        if (!c) return;
+        const avg = l.count > 0 ? Math.round(l.total / l.count) : 0;
+        c.innerHTML = `
+            <div class="ml-eval-item"><span>Average Moves</span><span>${avg}</span></div>
+            <div class="ml-eval-item"><span>Longest Game</span><span>${l.max}</span></div>
+            <div class="ml-eval-item"><span>Shortest Game</span><span>${l.min === Infinity ? 0 : l.min}</span></div>
+            <div class="ml-eval-item"><span>Current Game</span><span>${l.current}</span></div>
+        `;
     }
 
     // ========================================================
     // SHOW EVALUATION RESULTS
     // ========================================================
     showEvalResults(results) {
-        const el = document.getElementById('eval-results');
-        const content = document.getElementById('eval-content');
-        if (!el || !content) return;
+        const container = document.getElementById('eval-metrics');
+        if (!container) return;
 
-        el.style.display = 'block';
-        content.innerHTML = `
-            <div class="eval-grid">
-                <div><strong>Games:</strong> ${results.scores.length}</div>
-                <div><strong>Avg Score:</strong> ${results.avgScore}</div>
-                <div><strong>Best Score:</strong> ${results.bestScore}</div>
-                <div><strong>Highest Tile:</strong> ${results.highestTile}</div>
-            </div>
-            <div class="eval-distribution">
-                ${Object.entries(results.tileDistribution)
-                    .sort(([a], [b]) => Number(a) - Number(b))
-                    .map(([tile, count]) =>
-                        `<span class="eval-chip">${tile}: ${count}x</span>`
-                    ).join('')}
-            </div>
+        const r = results;
+        container.innerHTML = `
+            <div class="ml-eval-item"><span>Avg Eval Score</span><span>${Math.round(r.avgScore)}</span></div>
+            <div class="ml-eval-item"><span>Best Eval Score</span><span>${r.bestScore}</span></div>
+            <div class="ml-eval-item"><span>Avg Highest Tile</span><span>${Math.round(r.avgHighestTile || 0)}</span></div>
+            <div class="ml-eval-item"><span>Highest Tile Ever</span><span>${r.highestTile}</span></div>
+            <div class="ml-eval-item"><span>2048 Reached</span><span>${r.tileDistribution[2048] || 0}x</span></div>
+            <div class="ml-eval-item"><span>1024 Reached</span><span>${r.tileDistribution[1024] || 0}x</span></div>
+            <div class="ml-eval-item"><span>512 Reached</span><span>${r.tileDistribution[512] || 0}x</span></div>
+            <div class="ml-eval-item"><span>Success Rate</span><span>${(((r.tileDistribution[2048] || 0) / r.scores.length) * 100).toFixed(1)}%</span></div>
         `;
     }
 

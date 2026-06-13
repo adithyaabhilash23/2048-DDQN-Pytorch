@@ -20,9 +20,10 @@ export default class DuelingNetwork {
 
     /**
      * Build a Dueling Network model using the TF.js functional API.
+     * @param {number} learningRate
      * @returns {tf.LayersModel} Compiled Dueling DQN model
      */
-    static build() {
+    static build(learningRate = 0.0001) {
         const input = tf.input({ shape: [16] });
 
         // Shared feature extraction layers
@@ -80,8 +81,8 @@ export default class DuelingNetwork {
         });
 
         model.compile({
-            optimizer: tf.train.adam(0.00025),
-            loss: 'meanSquaredError'
+            optimizer: tf.train.adam(learningRate, undefined, undefined, undefined, true),
+            loss: tf.losses.huberLoss
         });
 
         return model;

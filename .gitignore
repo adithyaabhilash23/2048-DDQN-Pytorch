@@ -21,3 +21,9 @@ yarn-error.log
 # Mac
 .AppleDouble
 .LSOverride
+
+# Python & ML
+__pycache__/
+*.pyc
+ai-training/runs/
+ai-training/saved_models/*.pth
